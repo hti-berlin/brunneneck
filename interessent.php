@@ -70,6 +70,7 @@ if (isset($_GET['bestaetigen'])) {
     $text .= "E-Mail:      {$d['email']}\n";
     $text .= "Interesse:   {$d['interesse']}\n";
     $text .= "Sprache:     " . ($en ? 'Englisch' : 'Deutsch') . "\n";
+    $text .= "Kanal:       " . ($d['kanal'] ?? 'unbekannt') . "\n";
     $text .= "Angemeldet:  {$d['zeit']}\n";
     $text .= "Bestätigt:   $jetzt\n\n";
     $text .= "Abmeldungen bitte formlos bearbeiten und den Eintrag aus dem Verteiler löschen.\n";
@@ -79,16 +80,20 @@ if (isset($_GET['bestaetigen'])) {
 
 /* ---------- 1. Anmeldung ---------- */
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') { header('Location: index.html'); exit; }
-if (!empty($_POST['website'])) weiter('gesendet');   // Spam-Schutz
+require __DIR__ . '/_formschutz.php';
 
 $name      = mb_substr(zeile($_POST['name'] ?? ''), 0, 200);
 $email     = mb_substr(zeile($_POST['email'] ?? ''), 0, 200);
 $interesse = mb_substr(zeile($_POST['interesse'] ?? 'Penthouses'), 0, 100);
+
+// Spam-Schutz: Verdächtiges wird nicht verarbeitet (keine Bestätigungsmail an fremde Adressen)
+$grund = spam_grund('liste', ['name' => $name, 'email' => $email]);
+if ($grund !== null) { spam_protokoll('liste', $grund); weiter('gesendet'); }
 if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || empty($_POST['einwilligung'])) weiter('fehler');
 
 $token = bin2hex(random_bytes(16));
 $ok = file_put_contents($pending . '/' . $token . '.json', json_encode([
-    'name' => $name, 'email' => $email, 'interesse' => $interesse, 'zeit' => date('d.m.Y H:i'), 'sprache' => $en ? 'en' : 'de',
+    'name' => $name, 'email' => $email, 'interesse' => $interesse, 'zeit' => date('d.m.Y H:i'), 'sprache' => $en ? 'en' : 'de', 'kanal' => kanal_text(),
 ], JSON_UNESCAPED_UNICODE));
 if ($ok === false) weiter('fehler');
 
