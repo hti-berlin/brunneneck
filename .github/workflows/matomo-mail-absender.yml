@@ -1,0 +1,47 @@
+name: Matomo Absenderadresse setzen (manuell)
+
+# Setzt in der Matomo-Konfiguration (stats/config/config.ini.php) die Absenderadresse
+# für System-Mails (z. B. Passwort zurücksetzen) auf website@brunneneckberlin.de.
+# Die Konfiguration enthält Zugangsdaten: Inhalt wird NIE ausgegeben (öffentliche Logs).
+
+on:
+  workflow_dispatch:
+
+jobs:
+  set-sender:
+    runs-on: ubuntu-latest
+    steps:
+      - name: lftp installieren
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Konfiguration holen, anpassen, zurückladen
+        env:
+          HOST: ${{ secrets.IONOS_SFTP_HOST }}
+          USER: ${{ secrets.IONOS_SFTP_USER }}
+          PASS: ${{ secrets.IONOS_SFTP_PASSWORD }}
+          REMOTE: ${{ secrets.IONOS_REMOTE_DIR }}
+        run: |
+          set -e
+          umask 077
+          BASE="${REMOTE:-/}"; BASE="${BASE%/}"
+          CFG="$BASE/stats/config/config.ini.php"
+          lftp -e "set sftp:auto-confirm yes; open -u \"$USER\",\"$PASS\" sftp://$HOST; get \"$CFG\" -o config.ini.php; quit" > /dev/null
+          cp config.ini.php config.backup.php
+          python3 - <<'PY'
+          import re
+          p = 'config.ini.php'
+          s = open(p, encoding='utf-8').read()
+          line = 'noreply_email_address = "website@brunneneckberlin.de"'
+          name = 'noreply_email_name = "Brunneneck Statistik"'
+          # vorhandene Einträge entfernen
+          s = re.sub(r'(?m)^noreply_email_(address|name)\s*=.*\n?', '', s)
+          if re.search(r'(?m)^\[General\]\s*$', s):
+              s = re.sub(r'(?m)^\[General\]\s*$', '[General]\n' + line + '\n' + name, s, count=1)
+          else:
+              s = s.rstrip('\n') + '\n\n[General]\n' + line + '\n' + name + '\n'
+          open(p, 'w', encoding='utf-8').write(s)
+          print('Absender gesetzt:', line in s and name in s)
+          PY
+          lftp -e "set sftp:auto-confirm yes; open -u \"$USER\",\"$PASS\" sftp://$HOST; put config.backup.php -o \"$BASE/stats/config/config.ini.backup-mail.php\"; put config.ini.php -o \"$CFG\"; quit" > /dev/null
+          rm -f config.ini.php config.backup.php
+          echo "fertig"
