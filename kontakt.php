@@ -43,19 +43,15 @@ if ($grund !== null) {
     exit;
 }
 
-$rueckruf  = !empty($_POST['rueckruf']);
-$email_ok  = filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
-$tel_ok    = preg_match_all('/\d/', $telefon) >= 6;
-// Rückruf-Formular (mobil): Telefon genügt, E-Mail freiwillig
-if ($name === '' || empty($_POST['datenschutz']) || ($rueckruf ? !$tel_ok : !$email_ok)) {
+if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || empty($_POST['datenschutz'])) {
     header('Location: ' . $fehler);
     exit;
 }
 
-$betreff = ($rueckruf ? 'Rückruf-Bitte Brunneneck' : 'Anfrage Brunneneck') . ($interesse !== '' ? ' – ' . $interesse : '');
-$text  = $rueckruf ? "Bitte um Rückruf über brunneneckberlin.de (Kurzformular auf dem Handy)\n\n" : "Neue Anfrage über brunneneckberlin.de\n\n";
+$betreff = 'Anfrage Brunneneck' . ($interesse !== '' ? ' – ' . $interesse : '');
+$text  = "Neue Anfrage über brunneneckberlin.de\n\n";
 $text .= "Name:       $name\n";
-$text .= "E-Mail:     " . ($email !== '' ? $email : '–') . "\n";
+$text .= "E-Mail:     $email\n";
 $text .= "Telefon:    " . ($telefon !== '' ? $telefon : '–') . "\n";
 $text .= "Interesse:  " . ($interesse !== '' ? $interesse : '–') . "\n";
 $text .= "Seite:      " . ($seite !== '' ? $seite : '–') . ($en ? ' (englische Seite – bitte auf Englisch antworten)' : '') . "\n\n";
@@ -66,9 +62,7 @@ $text .= "Datenschutzerklärung akzeptiert: ja\n";
 $text .= "Gesendet: " . date('d.m.Y H:i') . "\n";
 
 $kopf  = "From: Brunneneck Website <$absender>\r\n";
-if ($email_ok) {
-    $kopf .= "Reply-To: " . (preg_match('/^[^<>]+$/', $name) ? "$name <$email>" : $email) . "\r\n";
-}
+$kopf .= "Reply-To: " . (preg_match('/^[^<>]+$/', $name) ? "$name <$email>" : $email) . "\r\n";
 $kopf .= "MIME-Version: 1.0\r\n";
 $kopf .= "Content-Type: text/plain; charset=UTF-8\r\n";
 $kopf .= "Content-Transfer-Encoding: 8bit\r\n";
